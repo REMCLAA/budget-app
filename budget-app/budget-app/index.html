@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mon Budget</title>
+  <meta name="theme-color" content="#1c1c1e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    :root {
+      --bg: #1c1c1e;
+      --card: #2c2c2e;
+      --text: #f2f2f7;
+      --muted: #a1a1aa;
+      --accent: #0a84ff;
+      --success: #32d74b;
+      --danger: #ff453a;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, "Helvetica Neue", system-ui, sans-serif; }
+    .app { max-width: 520px; margin: 0 auto; padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px); min-height:100vh; }
+    header { display:flex; align-items:center; justify-content:space-between; margin: 8px 0 16px; }
+    h1 { font-size: 22px; margin:0; }
+    .month { color: var(--muted); font-size: 14px; }
+    .grid { display:grid; grid-template-columns: 1fr; gap:12px; }
+    @media (min-width:420px){ .grid { grid-template-columns: 1fr 1fr; } }
+    .card { background:var(--card); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+    .btn { appearance:none; border:none; border-radius:14px; padding:14px 16px; font-size:16px; color:var(--text); background:var(--accent); width:100%; cursor:pointer; }
+    .btn.secondary { background:#3a3a3c; }
+    .btn.danger { background: var(--danger); }
+    .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .amount { font-weight:700; font-size:20px; }
+    .label { font-size:14px; color:var(--muted); }
+    .total { text-align:center; margin: 8px 0 6px; font-size:15px; color:var(--muted); }
+    .footer-actions { display:flex; gap:10px; margin-top:8px; }
+    dialog { border:none; border-radius:16px; padding:0; max-width: 420px; width: 92vw; }
+    dialog::backdrop { background: rgba(0,0,0,0.5); }
+    .sheet { background: var(--card); color: var(--text); padding:16px; border-radius:16px; }
+    .sheet h3 { margin:0 0 8px; }
+    .field { display:flex; flex-direction:column; gap:6px; margin-bottom:10px; }
+    input[type="number"], input[type="text"] {
+      width:100%; padding:12px; border-radius:12px; border:1px solid #3a3a3c; background:#1f1f21; color:var(--text); font-size:16px;
+    }
+    .history { max-height:45vh; overflow:auto; border-top:1px solid #3a3a3c; margin-top:8px; padding-top:8px; }
+    .item { display:flex; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #3a3a3c; }
+    .item:last-child { border-bottom:none; }
+    .item small { color: var(--muted); }
+    a.link { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Mon Budget</h1>
+        <div class="month" id="monthLabel"></div>
+      </div>
+      <button class="btn secondary" id="historyBtn">Historique</button>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="label">Nourriture</div>
+          <div class="amount" id="sum-nourriture">—</div>
+        </div>
+        <button class="btn" data-cat="nourriture">+ Ajouter</button>
+      </div>
+      <div class="row">
+        <div>
+          <div class="label">Sorties</div>
+          <div class="amount" id="sum-sorties">—</div>
+        </div>
+        <button class="btn" data-cat="sorties">+ Ajouter</button>
+      </div>
+      <div class="row">
+        <div>
+          <div class="label">Autre</div>
+          <div class="amount" id="sum-autre">—</div>
+        </div>
+        <button class="btn" data-cat="autre">+ Ajouter</button>
+      </div>
+      <div class="total">Total du mois: <span id="sum-total">—</span></div>
+      <div class="footer-actions">
+        <button class="btn secondary" id="undoBtn">Annuler la dernière</button>
+        <button class="btn danger" id="resetMonthBtn">Réinitialiser le mois</button>
+      </div>
+    </div>
+
+    <p class="label" style="margin-top:12px;">
+      Conseil: ajoute cette page à ton écran d’accueil (Safari → partager → <em>Ajouter à l’écran d’accueil</em>) pour l’utiliser comme une app.
+    </p>
+  </div>
+
+  <dialog id="addDialog">
+    <form method="dialog" class="sheet">
+      <h3 id="dialogTitle">Ajouter une dépense</h3>
+      <div class="field">
+        <label for="amount">Montant (€)</label>
+        <input id="amount" type="number" step="0.01" inputmode="decimal" placeholder="0,00" required>
+      </div>
+      <div class="field">
+        <label for="note">Note (facultatif)</label>
+        <input id="note" type="text" maxlength="60" placeholder="ex: déjeuner, cinéma, ...">
+      </div>
+      <div class="row" style="gap:10px;">
+        <button class="btn secondary" value="cancel">Annuler</button>
+        <button class="btn" value="ok">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="historyDialog">
+    <div class="sheet">
+      <h3>Historique du mois</h3>
+      <div class="history" id="historyList"></div>
+      <div class="row" style="gap:10px; margin-top:10px;">
+        <button class="btn secondary" id="closeHistory">Fermer</button>
+        <button class="btn danger" id="clearAll">Tout supprimer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    const LS_KEY = 'budget_transactions_v1';
+    const CATS = ['nourriture', 'sorties', 'autre'];
+    const fmt = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+
+    function nowISO(){ return new Date().toISOString(); }
+
+    function loadAll(){
+      try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; }
+      catch { return []; }
+    }
+    function saveAll(list){ localStorage.setItem(LS_KEY, JSON.stringify(list)); }
+
+    function startOfMonth(date=new Date()){
+      const d = new Date(date); d.setDate(1); d.setHours(0,0,0,0); return d;
+    }
+    function endOfMonth(date=new Date()){
+      const d = new Date(date); d.setMonth(d.getMonth()+1, 0); d.setHours(23,59,59,999); return d;
+    }
+
+    function inCurrentMonth(ts){
+      const d = new Date(ts);
+      return d >= startOfMonth() && d <= endOfMonth();
+    }
+
+    function listCurrentMonth(){
+      return loadAll().filter(x => inCurrentMonth(x.timestamp));
+    }
+
+    function totalsByCat(items){
+      const t = { nourriture:0, sorties:0, autre:0 };
+      for(const it of items){ if(t[it.category] !== undefined){ t[it.category] += it.amount; } }
+      return t;
+    }
+
+    function refreshUI(){
+      const monthLabel = document.getElementById('monthLabel');
+      const today = new Date();
+      const monthNames = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+      monthLabel.textContent = monthNames[today.getMonth()] + " " + today.getFullYear();
+
+      const items = listCurrentMonth();
+      const totals = totalsByCat(items);
+      let total = 0;
+      for(const c of CATS){
+        const el = document.getElementById('sum-'+c);
+        const val = totals[c] || 0;
+        total += val;
+        el.textContent = fmt.format(val);
+      }
+      document.getElementById('sum-total').textContent = fmt.format(total);
+    }
+
+    // Add expense flow
+    const addDialog = document.getElementById('addDialog');
+    let currentCat = null;
+    document.querySelectorAll('button[data-cat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentCat = btn.dataset.cat;
+        document.getElementById('dialogTitle').textContent = "Ajouter: " + currentCat.charAt(0).toUpperCase()+currentCat.slice(1);
+        document.getElementById('amount').value = "";
+        document.getElementById('note').value = "";
+        addDialog.showModal();
+      });
+    });
+
+    addDialog.addEventListener('close', () => {
+      if(addDialog.returnValue === 'ok'){
+        const amtStr = document.getElementById('amount').value.replace(',', '.');
+        const amount = parseFloat(amtStr);
+        if(!isNaN(amount) && amount > 0 && currentCat){
+          const note = document.getElementById('note').value.trim();
+          const all = loadAll();
+          all.push({
+            id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+            category: currentCat,
+            amount: Math.round(amount*100)/100,
+            note,
+            timestamp: nowISO()
+          });
+          saveAll(all);
+          refreshUI();
+        }
+      }
+    });
+
+    // Undo last
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      const all = loadAll();
+      if(all.length){
+        all.pop();
+        saveAll(all);
+        refreshUI();
+      } else {
+        alert("Aucune dépense à annuler.");
+      }
+    });
+
+    // Reset month (remove only current month records)
+    document.getElementById('resetMonthBtn').addEventListener('click', () => {
+      if(confirm("Supprimer toutes les dépenses du mois en cours ?")){
+        const all = loadAll();
+        const rest = all.filter(x => !inCurrentMonth(x.timestamp));
+        saveAll(rest);
+        refreshUI();
+      }
+    });
+
+    // History dialog
+    const historyDialog = document.getElementById('historyDialog');
+    const historyList = document.getElementById('historyList');
+    document.getElementById('historyBtn').addEventListener('click', () => {
+      renderHistory();
+      historyDialog.showModal();
+    });
+    document.getElementById('closeHistory').addEventListener('click', () => historyDialog.close());
+    document.getElementById('clearAll').addEventListener('click', () => {
+      if(confirm("Tout supprimer (tous mois confondus) ?")){
+        localStorage.removeItem(LS_KEY);
+        refreshUI();
+        renderHistory();
+      }
+    });
+
+    function renderHistory(){
+      const items = listCurrentMonth().sort((a,b)=> new Date(b.timestamp)-new Date(a.timestamp));
+      if(items.length === 0){ historyList.innerHTML = "<p class='label'>Aucune dépense ce mois-ci.</p>"; return; }
+      const rows = items.map(it => {
+        const d = new Date(it.timestamp);
+        const dateStr = d.toLocaleString('fr-FR', { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' });
+        return `<div class="item">
+          <div><strong>${it.category}</strong><br><small>${dateStr}${it.note ? " • " + it.note.replace(/</g,"&lt;") : ""}</small></div>
+          <div>${fmt.format(it.amount)}</div>
+        </div>`;
+      }).join("");
+      historyList.innerHTML = rows;
+    }
+
+    // PWA SW
+    if('serviceWorker' in navigator){
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js');
+      });
+    }
+
+    refreshUI();
+  </script>
+</body>
+</html>
